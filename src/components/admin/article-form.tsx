@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useActionState, useRef, useState } from 'react';
 import { saveArticleAction } from '@/actions/articles';
 import { ArticleEditor } from '@/components/admin/article-editor';
@@ -45,6 +46,7 @@ export function ArticleForm({
 }) {
   const action = saveArticleAction.bind(null, article?.id ?? null);
   const [state, formAction, pending] = useActionState(action, null);
+  const router = useRouter();
   const [status, setStatus] = useState(article?.status ?? 'DRAFT');
   const [featuredImage, setFeaturedImage] = useState(
     article?.featuredImage ?? '',
@@ -77,7 +79,10 @@ export function ArticleForm({
 
   return (
     <form action={formAction} className='flex flex-col gap-6'>
-      <ActionToast state={state} />
+      <ActionToast
+        onSuccess={() => router.replace('/admin/articles')}
+        state={state}
+      />
       <div className='flex flex-col gap-2'>
         <label className={labelClassName} htmlFor='title'>
           Title

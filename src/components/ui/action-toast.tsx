@@ -11,9 +11,11 @@ type ActionToastState = {
 export function ActionToast({
   state,
   successMessage = 'Changes saved.',
+  onSuccess,
 }: {
   state: ActionToastState;
   successMessage?: string;
+  onSuccess?: () => void;
 }) {
   const lastNotifiedState = useRef<ActionToastState>(null);
 
@@ -31,10 +33,11 @@ export function ActionToast({
 
     if (state?.success) {
       toast.success(
-        typeof state.success === 'string' ? state.success : successMessage
+        typeof state.success === 'string' ? state.success : successMessage,
       );
+      onSuccess?.();
     }
-  }, [state, successMessage]);
+  }, [onSuccess, state, successMessage]);
 
   return null;
 }

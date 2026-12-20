@@ -1,28 +1,31 @@
-import { ArticleForm } from '@/components/admin/article-form';
-import { db } from '@/lib/db';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
+import { ArticleForm } from '@/components/admin/article-form';
+import { db } from '@/lib/db';
 
 export const metadata: Metadata = {
   title: 'Edit article',
 };
 
-export default async function EditArticlePage({
+export default function EditArticlePage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <Suspense fallback={<EditArticlePageFallback />}>
+      <EditArticlePageContent params={params} />
+    </Suspense>
+  );
+}
+
+async function EditArticlePageContent({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-
-  return (
-    <Suspense fallback={<EditArticlePageFallback />}>
-      <EditArticlePageContent id={id} />
-    </Suspense>
-  );
-}
-
-async function EditArticlePageContent({ id }: { id: string }) {
   const [article, categories] = await Promise.all([
     db.article.findUnique({
       where: { id },
@@ -50,6 +53,7 @@ async function EditArticlePageContent({ id }: { id: string }) {
         </p>
       </div>
       <ArticleForm
+        key={article.id}
         article={{
           id: article.id,
           title: article.title,
