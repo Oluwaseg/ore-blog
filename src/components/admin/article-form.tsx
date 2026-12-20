@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { useActionState, useRef, useState } from 'react';
 import { saveArticleAction } from '@/actions/articles';
 import { ArticleEditor } from '@/components/admin/article-editor';
 import {
@@ -11,8 +13,7 @@ import {
 } from '@/components/admin/styles';
 import { ActionToast } from '@/components/ui/action-toast';
 import { toDateTimeLocalValue } from '@/lib/slug';
-import Link from 'next/link';
-import { useActionState, useState } from 'react';
+import { uploadImage } from '@/lib/upload-image';
 
 type CategoryOption = {
   id: string;
@@ -45,6 +46,34 @@ export function ArticleForm({
   const action = saveArticleAction.bind(null, article?.id ?? null);
   const [state, formAction, pending] = useActionState(action, null);
   const [status, setStatus] = useState(article?.status ?? 'DRAFT');
+  const [featuredImage, setFeaturedImage] = useState(
+    article?.featuredImage ?? '',
+  );
+  const [isUploadingFeaturedImage, setIsUploadingFeaturedImage] =
+    useState(false);
+  const [featuredImageUploadError, setFeaturedImageUploadError] = useState('');
+  const featuredImageInputRef = useRef<HTMLInputElement>(null);
+
+  async function handleFeaturedImageUpload(file?: File) {
+    if (!file) {
+      return;
+    }
+
+    setFeaturedImageUploadError('');
+    setIsUploadingFeaturedImage(true);
+
+    try {
+      setFeaturedImage(await uploadImage(file));
+    } catch (error) {
+      setFeaturedImageUploadError(
+        error instanceof Error
+          ? error.message
+          : 'The featured image could not be uploaded.',
+      );
+    } finally {
+      setIsUploadingFeaturedImage(false);
+    }
+  }
 
   return (
     <form action={formAction} className='flex flex-col gap-6'>
@@ -107,16 +136,45 @@ export function ArticleForm({
       </div>
       <div className='flex flex-col gap-2'>
         <label className={labelClassName} htmlFor='featuredImage'>
-          Featured image URL
+          Featured image
         </label>
         <input
           className={inputClassName}
-          defaultValue={article?.featuredImage}
+          onChange={(event) => setFeaturedImage(event.target.value)}
+          value={featuredImage}
           id='featuredImage'
           name='featuredImage'
-          placeholder='https://'
+          placeholder='Image URL (or upload below)'
           type='url'
         />
+        <div className='flex flex-wrap items-center gap-3'>
+          <button
+            className={secondaryButtonClassName}
+            disabled={isUploadingFeaturedImage}
+            onClick={() => featuredImageInputRef.current?.click()}
+            type='button'
+          >
+            {isUploadingFeaturedImage ? 'Uploading image…' : 'Upload image'}
+          </button>
+          <input
+            accept='image/png,image/jpeg,image/webp'
+            className='sr-only'
+            onChange={(event) => {
+              void handleFeaturedImageUpload(event.target.files?.[0]);
+              event.target.value = '';
+            }}
+            ref={featuredImageInputRef}
+            type='file'
+          />
+          <p className='text-xs text-muted-foreground'>
+            PNG, JPEG, or WebP; maximum 10 MB.
+          </p>
+        </div>
+        {featuredImageUploadError ? (
+          <p className='text-sm text-destructive' role='alert'>
+            {featuredImageUploadError}
+          </p>
+        ) : null}
       </div>
       <div className='grid gap-4 sm:grid-cols-2'>
         <div className='flex flex-col gap-2'>

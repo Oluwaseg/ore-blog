@@ -7,10 +7,12 @@ import { TableKit } from '@tiptap/extension-table';
 import TextAlign from '@tiptap/extension-text-align';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { uploadImage } from '@/lib/upload-image';
 
-const toolbarButtonClassName =
-  'rounded px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50';
+function toolbarButtonClassName(active = false) {
+  return `rounded px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50 ${active ? 'bg-muted' : ''}`;
+}
 
 function normalizeLinkHref(rawHref: string) {
   const href = rawHref.trim();
@@ -40,6 +42,12 @@ type ArticleEditorProps = {
 
 export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
   const [html, setHtml] = useState(defaultValue || '<p></p>');
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState('');
+  const [, forceToolbarUpdate] = useState(0);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -64,6 +72,18 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
     onUpdate: ({ editor: currentEditor }) => {
       setHtml(currentEditor.getHTML());
     },
+    onCreate: ({ editor: currentEditor }) => {
+      setCanUndo(currentEditor.can().undo());
+      setCanRedo(currentEditor.can().redo());
+    },
+    onTransaction: ({ editor: currentEditor }) => {
+      setCanUndo(currentEditor.can().undo());
+      setCanRedo(currentEditor.can().redo());
+      forceToolbarUpdate((revision) => revision + 1);
+    },
+    onSelectionUpdate: () => {
+      forceToolbarUpdate((revision) => revision + 1);
+    },
     editorProps: {
       attributes: {
         class:
@@ -72,11 +92,61 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
     },
   });
 
+  async function handleImageUpload(file?: File) {
+    if (!file || !editor) {
+      return;
+    }
+
+    const alt = window.prompt(
+      'Image description for screen readers (optional)',
+      '',
+    );
+    if (alt === null) {
+      return;
+    }
+
+    setImageUploadError('');
+    setIsUploadingImage(true);
+
+    try {
+      const src = await uploadImage(file);
+      editor.chain().focus().setImage({ src, alt: alt.trim() }).run();
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'The image could not be uploaded.';
+      setImageUploadError(message);
+    } finally {
+      setIsUploadingImage(false);
+    }
+  }
+
   return (
     <div className='overflow-hidden rounded-md border border-border bg-card'>
       <div className='flex flex-wrap gap-1 border-b border-border p-2'>
         <button
-          className={toolbarButtonClassName}
+          aria-label='Undo'
+          className={toolbarButtonClassName()}
+          disabled={!editor || !canUndo}
+          onClick={() => editor?.chain().focus().undo().run()}
+          type='button'
+        >
+          Undo
+        </button>
+        <button
+          aria-label='Redo'
+          className={toolbarButtonClassName()}
+          disabled={!editor || !canRedo}
+          onClick={() => editor?.chain().focus().redo().run()}
+          type='button'
+        >
+          Redo
+        </button>
+        <span aria-hidden='true' className='mx-1 w-px bg-border' />
+        <button
+          aria-pressed={editor?.isActive('bold') ?? false}
+          className={toolbarButtonClassName(editor?.isActive('bold'))}
           disabled={!editor}
           onClick={() => editor?.chain().focus().toggleBold().run()}
           type='button'
@@ -84,7 +154,8 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           Bold
         </button>
         <button
-          className={toolbarButtonClassName}
+          aria-pressed={editor?.isActive('italic') ?? false}
+          className={toolbarButtonClassName(editor?.isActive('italic'))}
           disabled={!editor}
           onClick={() => editor?.chain().focus().toggleItalic().run()}
           type='button'
@@ -92,7 +163,52 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           Italic
         </button>
         <button
-          className={toolbarButtonClassName}
+          aria-pressed={editor?.isActive('underline') ?? false}
+          className={toolbarButtonClassName(editor?.isActive('underline'))}
+          disabled={!editor}
+          onClick={() => editor?.chain().focus().toggleUnderline().run()}
+          type='button'
+        >
+          Underline
+        </button>
+        <button
+          aria-pressed={editor?.isActive('strike') ?? false}
+          className={toolbarButtonClassName(editor?.isActive('strike'))}
+          disabled={!editor}
+          onClick={() => editor?.chain().focus().toggleStrike().run()}
+          type='button'
+        >
+          Strike
+        </button>
+        <button
+          className={toolbarButtonClassName()}
+          disabled={!editor}
+          onClick={() =>
+            editor?.chain().focus().unsetAllMarks().clearNodes().run()
+          }
+          type='button'
+        >
+          Clear formatting
+        </button>
+        <span aria-hidden='true' className='mx-1 w-px bg-border' />
+        <button
+          aria-pressed={editor?.isActive('heading', { level: 1 }) ?? false}
+          className={toolbarButtonClassName(
+            editor?.isActive('heading', { level: 1 }),
+          )}
+          disabled={!editor}
+          onClick={() =>
+            editor?.chain().focus().toggleHeading({ level: 1 }).run()
+          }
+          type='button'
+        >
+          H1
+        </button>
+        <button
+          aria-pressed={editor?.isActive('heading', { level: 2 }) ?? false}
+          className={toolbarButtonClassName(
+            editor?.isActive('heading', { level: 2 }),
+          )}
           disabled={!editor}
           onClick={() =>
             editor?.chain().focus().toggleHeading({ level: 2 }).run()
@@ -102,7 +218,10 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           H2
         </button>
         <button
-          className={toolbarButtonClassName}
+          aria-pressed={editor?.isActive('heading', { level: 3 }) ?? false}
+          className={toolbarButtonClassName(
+            editor?.isActive('heading', { level: 3 }),
+          )}
           disabled={!editor}
           onClick={() =>
             editor?.chain().focus().toggleHeading({ level: 3 }).run()
@@ -112,7 +231,17 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           H3
         </button>
         <button
-          className={toolbarButtonClassName}
+          className={toolbarButtonClassName()}
+          disabled={!editor}
+          onClick={() => editor?.chain().focus().setHorizontalRule().run()}
+          type='button'
+        >
+          Divider
+        </button>
+        <span aria-hidden='true' className='mx-1 w-px bg-border' />
+        <button
+          aria-pressed={editor?.isActive('bulletList') ?? false}
+          className={toolbarButtonClassName(editor?.isActive('bulletList'))}
           disabled={!editor}
           onClick={() => editor?.chain().focus().toggleBulletList().run()}
           type='button'
@@ -120,7 +249,8 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           List
         </button>
         <button
-          className={toolbarButtonClassName}
+          aria-pressed={editor?.isActive('orderedList') ?? false}
+          className={toolbarButtonClassName(editor?.isActive('orderedList'))}
           disabled={!editor}
           onClick={() => editor?.chain().focus().toggleOrderedList().run()}
           type='button'
@@ -128,7 +258,8 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           Numbered
         </button>
         <button
-          className={toolbarButtonClassName}
+          aria-pressed={editor?.isActive('blockquote') ?? false}
+          className={toolbarButtonClassName(editor?.isActive('blockquote'))}
           disabled={!editor}
           onClick={() => editor?.chain().focus().toggleBlockquote().run()}
           type='button'
@@ -136,7 +267,10 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           Quote
         </button>
         <button
-          className={toolbarButtonClassName}
+          aria-pressed={editor?.isActive({ textAlign: 'left' }) ?? false}
+          className={toolbarButtonClassName(
+            editor?.isActive({ textAlign: 'left' }),
+          )}
           disabled={!editor}
           onClick={() => editor?.chain().focus().setTextAlign('left').run()}
           type='button'
@@ -144,7 +278,10 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           Left
         </button>
         <button
-          className={toolbarButtonClassName}
+          aria-pressed={editor?.isActive({ textAlign: 'center' }) ?? false}
+          className={toolbarButtonClassName(
+            editor?.isActive({ textAlign: 'center' }),
+          )}
           disabled={!editor}
           onClick={() => editor?.chain().focus().setTextAlign('center').run()}
           type='button'
@@ -152,10 +289,15 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           Center
         </button>
         <button
-          className={toolbarButtonClassName}
+          aria-pressed={editor?.isActive('link') ?? false}
+          className={toolbarButtonClassName(editor?.isActive('link'))}
           disabled={!editor}
           onClick={() => {
-            const href = window.prompt('Link URL');
+            const currentHref = editor?.getAttributes('link').href;
+            const href = window.prompt(
+              'Link URL',
+              typeof currentHref === 'string' ? currentHref : '',
+            );
 
             if (!href) {
               return;
@@ -174,25 +316,35 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           Link
         </button>
         <button
-          className={toolbarButtonClassName}
+          className={toolbarButtonClassName()}
           disabled={!editor}
-          onClick={() => {
-            const src = window.prompt('Image URL');
-
-            if (!src) {
-              return;
-            }
-
-            editor?.chain().focus().setImage({ src }).run();
-          }}
+          onClick={() => editor?.chain().focus().unsetLink().run()}
           type='button'
         >
-          Image
+          Remove link
         </button>
+        <button
+          className={toolbarButtonClassName()}
+          disabled={!editor || isUploadingImage}
+          onClick={() => imageInputRef.current?.click()}
+          type='button'
+        >
+          {isUploadingImage ? 'Uploading image…' : 'Upload image'}
+        </button>
+        <input
+          accept='image/png,image/jpeg,image/webp'
+          className='sr-only'
+          onChange={(event) => {
+            void handleImageUpload(event.target.files?.[0]);
+            event.target.value = '';
+          }}
+          ref={imageInputRef}
+          type='file'
+        />
         <span aria-hidden='true' className='mx-1 w-px bg-border' />
         <button
           aria-label='Insert a 3 by 3 table with a header row'
-          className={toolbarButtonClassName}
+          className={toolbarButtonClassName()}
           disabled={!editor}
           onClick={() =>
             editor
@@ -207,7 +359,7 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
         </button>
         <button
           aria-label='Toggle table header row'
-          className={toolbarButtonClassName}
+          className={toolbarButtonClassName()}
           disabled={!editor}
           onClick={() => editor?.chain().focus().toggleHeaderRow().run()}
           type='button'
@@ -216,7 +368,7 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
         </button>
         <button
           aria-label='Add a row below the current row'
-          className={toolbarButtonClassName}
+          className={toolbarButtonClassName()}
           disabled={!editor}
           onClick={() => editor?.chain().focus().addRowAfter().run()}
           type='button'
@@ -225,7 +377,7 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
         </button>
         <button
           aria-label='Delete the current row'
-          className={toolbarButtonClassName}
+          className={toolbarButtonClassName()}
           disabled={!editor}
           onClick={() => editor?.chain().focus().deleteRow().run()}
           type='button'
@@ -234,7 +386,7 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
         </button>
         <button
           aria-label='Add a column after the current column'
-          className={toolbarButtonClassName}
+          className={toolbarButtonClassName()}
           disabled={!editor}
           onClick={() => editor?.chain().focus().addColumnAfter().run()}
           type='button'
@@ -243,7 +395,7 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
         </button>
         <button
           aria-label='Delete the current column'
-          className={toolbarButtonClassName}
+          className={toolbarButtonClassName()}
           disabled={!editor}
           onClick={() => editor?.chain().focus().deleteColumn().run()}
           type='button'
@@ -252,7 +404,7 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
         </button>
         <button
           aria-label='Delete the current table'
-          className={toolbarButtonClassName}
+          className={toolbarButtonClassName()}
           disabled={!editor}
           onClick={() => editor?.chain().focus().deleteTable().run()}
           type='button'
@@ -260,6 +412,11 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
           Delete table
         </button>
       </div>
+      {imageUploadError ? (
+        <p className='px-3 py-2 text-sm text-destructive' role='alert'>
+          {imageUploadError}
+        </p>
+      ) : null}
       <EditorContent editor={editor} />
       <input name={name} type='hidden' value={html} />
     </div>

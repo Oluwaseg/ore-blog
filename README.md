@@ -23,3 +23,10 @@ A custom-built, full-stack publishing platform designed to provide a simple and 
 **Brand Identity:** The client prefers lavender, purple, and plum tones. Logo and Instagram URL are configurable in admin settings.
 
 **Status:** In Development.
+
+## Image Uploads
+
+Article body images and featured images can be uploaded to Cloudinary. Configure
+`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in
+the local environment and deployment environment. Keep the API secret server
+side; do not prefix it with `NEXT_PUBLIC_`.
