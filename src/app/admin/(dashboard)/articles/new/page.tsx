@@ -1,17 +1,13 @@
+import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { ArticleForm } from '@/components/admin/article-form';
 import { db } from '@/lib/db';
-import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'New article',
 };
 
-export default async function NewArticlePage() {
-  const categories = await db.category.findMany({
-    orderBy: { name: 'asc' },
-    select: { id: true, name: true },
-  });
-
+export default function NewArticlePage() {
   return (
     <main className='mx-auto flex w-full max-w-3xl flex-col gap-6'>
       <div>
@@ -20,7 +16,34 @@ export default async function NewArticlePage() {
           Save as a draft, publish now, or schedule for later.
         </p>
       </div>
-      <ArticleForm categories={categories} />
+      <Suspense fallback={<NewArticlePageFallback />}>
+        <NewArticleForm />
+      </Suspense>
     </main>
+  );
+}
+
+async function NewArticleForm() {
+  const categories = await db.category.findMany({
+    orderBy: { name: 'asc' },
+    select: { id: true, name: true },
+  });
+
+  return <ArticleForm categories={categories} />;
+}
+
+function NewArticlePageFallback() {
+  return (
+    <section
+      aria-busy='true'
+      aria-label='Loading article form'
+      aria-live='polite'
+    >
+      <span className='sr-only'>Loading article form</span>
+      <div
+        aria-hidden='true'
+        className='h-80 animate-pulse rounded-md border border-border bg-card'
+      />
+    </section>
   );
 }

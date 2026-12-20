@@ -51,7 +51,7 @@ export function ArticleEditor({ name, defaultValue = '' }: ArticleEditorProps) {
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
-      StarterKit,
+      StarterKit.configure({ link: false }),
       Link.configure({
         openOnClick: false,
         autolink: true,

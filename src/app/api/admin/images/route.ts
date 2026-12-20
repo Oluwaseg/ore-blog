@@ -6,6 +6,39 @@ import { requireAdmin } from "@/lib/auth";
 const maxImageSize = 10 * 1024 * 1024;
 const allowedImageTypes = ["image/jpeg", "image/png", "image/webp"];
 
+function getCloudinaryErrorDetails(error: unknown) {
+  if (error instanceof Error) {
+    return {
+      name: error.name,
+      message: error.message,
+      httpCode: undefined,
+    };
+  }
+
+  if (typeof error === "object" && error !== null) {
+    const name =
+      "name" in error && typeof error.name === "string"
+        ? error.name
+        : "CloudinaryError";
+    const message =
+      "message" in error && typeof error.message === "string"
+        ? error.message
+        : "Unknown error";
+    const httpCode =
+      "http_code" in error && typeof error.http_code === "number"
+        ? error.http_code
+        : undefined;
+
+    return { name, message, httpCode };
+  }
+
+  return {
+    name: "UnknownError",
+    message: "Unknown error",
+    httpCode: undefined,
+  };
+}
+
 function isSameOriginRequest(request: Request) {
   const origin = request.headers.get("origin");
   const requestHost =
@@ -157,7 +190,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error(
       "Cloudinary image upload failed:",
-      error instanceof Error ? error.name : "Unknown error",
+      getCloudinaryErrorDetails(error),
     );
     return Response.json(
       { error: "Cloudinary could not process the image. Try again." },
